@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ATHAR · أثر</title>
+<style>
+:root{--bg:#e9e3da;--fg:#2d2a26;--card:#f4f0e9;--line:#cfc6b8;--mut:#7a7367;--bf:#2d2a26;--bt:#f4f0e9;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#24221f;--fg:#ece6dc;--card:#2e2b27;--line:#454039;--mut:#a39b8d;--bf:#ece6dc;--bt:#24221f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#24221f;--fg:#ece6dc;--card:#2e2b27;--line:#454039;--mut:#a39b8d;--bf:#ece6dc;--bt:#24221f;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+header{padding:14px 20px 8px}h1{margin:0;font-size:20px;font-weight:500;letter-spacing:.32em}
+header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:1fr 340px}
+.view{position:relative;min-height:0}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:var(--mut);pointer-events:none;padding:0 12px}
+.panel{overflow:auto;padding:12px 16px 20px;border-left:1px solid var(--line)}
+h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:16px 0 8px;font-weight:600}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;text-align:left}
+button.on{background:var(--bf);color:var(--bt);border-color:var(--bf)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.seg button{text-align:center}
+.row{display:flex;align-items:center;gap:10px;margin:8px 0}.row label{flex:1}.row input[type=range]{flex:2}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.emo{display:flex;align-items:center;gap:8px;padding:7px 8px}.emo span.d{width:14px;height:14px;border-radius:50%;flex:none}
+.emo small{margin-left:auto;font-size:13px}
+.list{display:flex;flex-direction:column;gap:5px}.list button{display:flex;justify-content:space-between;gap:8px}
+.list em{font-style:normal;font-size:11px;opacity:.7}
+.card{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.card b{display:block}.tag{font-size:11px;color:var(--mut)}
+.note{font-size:12px;color:var(--mut);margin:4px 0 0}
+.disc{margin-top:16px;font-size:11.5px;color:var(--mut)}
+input[type=color]{width:38px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
+@media(max-width:819px){body{height:auto;display:block}.app{display:block}.view{height:56vh}.panel{border-left:0;border-top:1px solid var(--line);overflow:visible}}
+</style></head><body>
+<header><h1>ATHAR · أثر</h1><p>Smart emotion-expression bracelet — conceptual prototype</p></header>
+<div class="app"><div class="view" id="vw"><canvas id="cv"></canvas><div class="hint">Drag: rotate · Right-drag/Shift: pan · Wheel/pinch: zoom · Click a part to select</div></div>
+<aside class="panel">
+<h2>View</h2><div class="seg" id="modes"><button data-m="assembled">Assembled</button><button data-m="internal">Internal</button><button data-m="exploded">Exploded</button></div>
+<div class="row"><label for="ex">Explode</label><input type="range" id="ex" min="0" max="100" value="0"></div>
+<div class="row"><label><input type="checkbox" id="ci"> Internal components</label><label><input type="checkbox" id="cs"> 360° rotation</label></div>
+<button id="re" style="width:100%;text-align:center">Reassemble</button>
+<h2>Emotion light</h2><div class="grid" id="emo"></div>
+<div class="row"><label for="col">Color</label><input type="color" id="col"></div><p class="note">Colors are per-user settings.</p>
+<div class="row"><label for="int">Intensity</label><input type="range" id="int" min="0" max="100" value="70"></div>
+<h2>Components</h2><div class="list" id="list"></div>
+<div class="card" id="info"><span class="tag">Nothing selected</span>Tap a part in the viewer or pick one from the list.</div>
+<p class="disc">Concept prototype with illustrative dimensions. Not engineering-validated. Internal parts are conceptual placeholders unless marked ‘modeled’. Physiological signals alone cannot reliably identify emotions; colors reflect user-defined settings and in-app self-reports.</p>
+</aside></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=id=>document.getElementById(id),GAP=Math.PI-0.32;
+const cv=$('cv'),vw=$('vw');
+const R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,1,2000);
+// environment
+(()=>{const e=new T.Scene();
+e.add(new T.Mesh(new T.SphereGeometry(300,32,16),new T.MeshBasicMaterial({color:0xe6e0d5,side:T.BackSide})));
+const pl=(w,h,c,x,y,z,s)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(s),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m);return m};
+pl(200,20,0xffffff,0,120,60,6);pl(20,120,0xffffff,-150,40,50,6);pl(20,100,0xffffff,150,30,80,6);pl(220,60,0xffffff,0,20,-160,6);
+pl(30,140,0x2e2b27,-170,10,-60,1);pl(30,140,0x2e2b27,170,10,-60,1);
+const f=new T.Mesh(new T.PlaneGeometry(500,500),new T.MeshBasicMaterial({color:0x6a645b,side:T.DoubleSide}));f.rotation.x=-Math.PI/2;f.position.y=-60;e.add(f);
+scene.environment=new T.PMREMGenerator(R).fromScene(e,0.04).texture})();
+scene.add(new T.HemisphereLight(0xffffff,0xc9bfae,1));
+const sun=new T.DirectionalLight(0xffffff,1.7);sun.position.set(50,120,90);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-120,right:120,top:120,bottom:-120,near:1,far:400});sun.shadow.radius=6;scene.add(sun);
+const glow=new T.PointLight(0xffffff,1,90,2);glow.position.set(0,-2,42);scene.add(glow);
+const floor=new T.Mesh(new T.PlaneGeometry(600,600),new T.ShadowMaterial({opacity:.22}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+// helpers
+const std=(c,m=.3,r=.6,x={})=>new T.MeshStandardMaterial(Object.assign({color:c,metalness:m,roughness:r},x));
+function sector(ri,ro,h,a,b,bev){const s=new T.Shape(),n=Math.max(8,Math.ceil((b-a)*40)),o1=bev?ro-bev:ro,i1=bev?ri+bev:ri,P=(r,t)=>[r*Math.sin(t),-r*Math.cos(t)];
+let p=P(o1,a);s.moveTo(p[0],p[1]);for(let i=1;i<=n;i++){p=P(o1,a+(b-a)*i/n);s.lineTo(p[0],p[1])}
+for(let i=n;i>=0;i--){p=P(i1,a+(b-a)*i/n);s.lineTo(p[0],p[1])}
+const d=bev?h-2*bev:h,g=new T.ExtrudeGeometry(s,bev?{depth:d,bevelEnabled:true,bevelThickness:bev,bevelSize:bev,bevelSegments:3}:{depth:d,bevelEnabled:false});
+g.rotateX(-Math.PI/2);g.translate(0,-d/2,0);return g}
+function at(m,r,t,y=0){const p=new T.Object3D();p.position.set(r*Math.sin(t),y,r*Math.cos(t));p.rotation.y=t;p.add(m);return p}
+const comps=[];
+function mk(key,name,tag,desc,off,int){const g=new T.Group();g.scale.z=.8;g.userData.key=key;scene.add(g);const k={key,name,tag,desc,off,int,g};comps.push(k);return k}
+const add=(k,m,cast=true)=>{m.castShadow=cast;k.g.add(m);return m};
+// shell
+const silver=std(0xe3e4e7,.92,.27,{side:T.DoubleSide,transparent:true});
+const shell=mk('shell','Outer metal shell','modeled','Thin polished silver oval cuff that protects the electronics and carries the ATHAR mark.',80,false);
+{const c=.38,hh=3.7,ri=32.15,ro=33,pts=[],arc=(cx,cy,a0,a1)=>{for(let i=0;i<=5;i++){const a=a0+(a1-a0)*i/5;pts.push(new T.Vector2(cx+c*Math.cos(a),cy+c*Math.sin(a)))}};
+const side=(x,y0,y1)=>{for(let i=1;i<=5;i++)pts.push(new T.Vector2(x,y0+(y1-y0)*i/6))};
+arc(ro-c,-hh+c,-Math.PI/2,0);side(ro,-hh+c,hh-c);arc(ro-c,hh-c,0,Math.PI/2);arc(ri+c,hh-c,Math.PI/2,Math.PI);side(ri,hh-c,-hh+c);arc(ri+c,-hh+c,Math.PI,1.5*Math.PI);pts.push(pts[0].clone());
+add(shell,new T.Mesh(new T.LatheGeometry(pts,220,-GAP,2*GAP),silver));
+[-1,1].forEach(s=>{const cp=new T.Group();cp.add(new T.Mesh(new T.CylinderGeometry(.55,.55,6.2,16),silver));[3.1,-3.1].forEach(y=>{const b=new T.Mesh(new T.SphereGeometry(.55,16,12),silver);b.position.y=y;cp.add(b)});
+const th=s*(GAP-.012);cp.position.set(32.58*Math.sin(th),0,32.58*Math.cos(th));cp.children.forEach(x=>x.castShadow=true);shell.g.add(cp)});
+const c2=document.createElement('canvas');c2.width=720;c2.height=80;const x=c2.getContext('2d');x.font='500 46px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='rgba(45,42,38,0.9)';x.fillText('✦   A T H A R',360,42);
+const tx=new T.CanvasTexture(c2);tx.encoding=T.sRGBEncoding;tx.anisotropy=8;
+shell.g.add(new T.Mesh(new T.CylinderGeometry(33.04,33.04,3.8,64,1,true,-.52,1.04),new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,opacity:.8,toneMapped:false})))}
+// LED + diffuser
+const ledMat=std(0xffffff,0,.5,{toneMapped:false}),difMat=std(0xffffff,0,.5,{transparent:true,opacity:.45,toneMapped:false});
+ledMat.userData.led=1;difMat.userData.led=2;
+const dif=mk('diffuser','LED diffuser','modeled','Translucent light guide that softens the LED line into an even glow.',64,false);
+const led=mk('led','LED light strip','modeled','Thin emissive line around both sides that shows the chosen emotion color, broken only at the logo.',50,false);
+[[-GAP+.12,-.34],[.34,GAP-.12]].forEach(r=>add(led,new T.Mesh(sector(32.8,33,1,r[0],r[1],.08),ledMat),false));
+[[-GAP+.05,-.33],[.33,GAP-.05]].forEach(r=>add(dif,new T.Mesh(sector(32.7,33,2,r[0],r[1],.12),difMat),false));
+// internals
+const ins=mk('insulation','Insulation / sensor housing','conceptual','Dark housing layer that isolates the electronics and holds the sensors.',34,true);
+add(ins,new T.Mesh(sector(31.5,32,6.8,-GAP+.05,GAP-.05,0),std(0x3a3835,.2,.7,{side:T.DoubleSide})));
+const fr=mk('frame','Inner structural frame','modeled','Light metal frame that keeps the oval shape stiff and carries the modules.',18,true);
+add(fr,new T.Mesh(sector(30.7,31.5,6,-GAP+.05,GAP-.05,0),std(0xb9b4ac,.8,.4,{side:T.DoubleSide})));
+const pcb=mk('pcb','Main PCB','conceptual','Main circuit board with the microcontroller and supporting chips.',0,true);
+add(pcb,new T.Mesh(sector(29.9,30.7,5,-.85,.85,0),std(0x1f6b45,.2,.6)));
+[-.5,-.15,.2,.55].forEach((t,i)=>add(pcb,at(new T.Mesh(new T.BoxGeometry(3,1,2.6),std(0x111111,.3,.5)),29.6,t,i%2?1.2:-1),false));
+const imu=mk('imu','IMU (accelerometer + gyroscope)','conceptual','Motion sensor that detects gestures and movement of the wrist.',10,true);
+add(imu,at(new T.Mesh(new T.BoxGeometry(3.4,1.4,3.4),std(0x222222,.3,.5)),30.5,.95));
+const bt=mk('bluetooth','Bluetooth module','conceptual','Low-energy radio that links the bracelet to the phone app.',10,true);
+add(bt,at(new T.Mesh(new T.BoxGeometry(7,1.2,5),std(0x2f6bd6,.3,.5)),30.2,1.45));add(bt,at(new T.Mesh(new T.BoxGeometry(4,.6,1.2),std(0xcfd0d3,.9,.3)),30.2,1.45,2.2));
+const bat=mk('battery','Rechargeable battery','conceptual','Thin flexible cell that powers the LEDs and electronics.',-16,true);
+add(bat,new T.Mesh(sector(29.9,30.7,4.8,-2.3,-1.05,0),std(0xd9d3c3,.1,.7)));
+const wir=mk('wiring','Wiring & connectors','conceptual','Flexible wiring that joins the board, sensors, battery and contacts.',-30,true);
+[[0xb87333,-3],[0x3a3835,-3.5]].forEach(a=>{const p=[];for(let i=0;i<=40;i++){const t=-2.4+4.95*i/40;p.push(new T.Vector3(29.8*Math.sin(t),a[1],29.8*Math.cos(t)))}add(wir,new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p),80,.28,8),std(a[0],.6,.4)),false)});
+const opt=mk('optical','Optical sensor module (heart rate + SpO₂)','conceptual','Light-based sensor facing the skin that reads pulse and blood oxygen.',-44,true);
+add(opt,at(new T.Mesh(new T.BoxGeometry(10,4.5,2.2),std(0x111111,.3,.5)),29.4,2.55));
+{const w=new T.Mesh(new T.CircleGeometry(1.2,24),new T.MeshBasicMaterial({color:0x3dff7a,toneMapped:false}));w.rotation.y=Math.PI;w.position.z=-1.12;const p=at(w,29.4,2.55);opt.g.add(p)}
+const skin=mk('skin','Skin-contact sensor area','conceptual','Gold electrodes that touch the wrist for skin-contact sensing.',-58,true);
+const gold=std(0xd4af37,1,.3);[-2.2,0,2.2].forEach(y=>{const m=new T.Mesh(new T.CylinderGeometry(1,1,.4,24),gold);m.rotation.x=Math.PI/2;add(skin,at(m,29.1,2.0,y),false)});
+const chg=mk('charging','Charging contacts','conceptual','Two gold pads that connect to the charging dock.',-72,true);
+[-1.2,1.2].forEach(y=>{const m=new T.Mesh(new T.CylinderGeometry(.9,.9,.4,20),gold);m.rotation.x=Math.PI/2;add(chg,at(m,29.7,-2.85,y),false)});
+// emotions
+const E=[['Fear','الخوف','#F2F2FF'],['Love','الحب','#FF5CA8'],['Shyness','الخجل','#FFB38A'],['Anxiety','القلق','#2D7BFF'],['Stress','التوتر','#B8E600'],['Sadness','الحزن','#8A4DFF'],['Joy','الفرح','#FFD60A'],['Calmness','الهدوء','#22E06B'],['Anger','الغضب','#FF2020'],['Frustration','الإحباط','#FF6A00'],['Guilt','الذنب','#9A6B2F']];
+const cols=E.map(e=>e[2]);let emo=5,selKey=null,mode='assembled',showInt=false,cur=0,tgt=0;
+function hl(){comps.forEach(k=>k.g.traverse(m=>{if(!m.isMesh||!m.material.emissive)return;const mt=m.material;
+if(k.key===selKey){mt.emissive.set(0x2f6bff);mt.emissiveIntensity=.7}else if(mt.userData.e){mt.emissive.copy(mt.userData.e);mt.emissiveIntensity=mt.userData.ei}else{mt.emissive.set(0);mt.emissiveIntensity=0}}))}
+function updLED(){const c=new T.Color(cols[emo]),i=$('int').value/100;
+ledMat.color.copy(c).multiplyScalar(.4);ledMat.userData.e=c.clone();ledMat.userData.ei=.5+1.1*i;
+difMat.color.copy(c).lerp(new T.Color(1,1,1),.25);difMat.userData.e=c.clone();difMat.userData.ei=.2+.7*i;
+glow.color.copy(c);glow.intensity=i*2.6;hl();
+document.querySelectorAll('.emo').forEach((b,j)=>b.classList.toggle('on',j===emo));$('col').value=cols[emo]}
+E.forEach((e,i)=>{const b=document.createElement('button');b.className='emo';b.innerHTML=`<span class="d" style="background:${e[2]};box-shadow:0 0 8px ${e[2]}"></span>${e[0]}<small dir="rtl">${e[1]}</small>`;b.onclick=()=>{emo=i;updLED()};$('emo').appendChild(b)});
+$('col').oninput=e=>{cols[emo]=e.target.value;const d=document.querySelectorAll('.emo .d')[emo];d.style.background=cols[emo];d.style.boxShadow='0 0 8px '+cols[emo];updLED()};
+$('int').oninput=updLED;
+// components UI
+comps.forEach(k=>{const b=document.createElement('button');b.dataset.k=k.key;b.innerHTML=`${k.name}<em>${k.tag}</em>`;b.onclick=()=>select(selKey===k.key?null:k.key);$('list').appendChild(b)});
+function select(k){selKey=k;document.querySelectorAll('#list button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+const c=comps.find(x=>x.key===k);$('info').innerHTML=c?`<b>${c.name}</b><span class="tag">${c.tag==='modeled'?'Physically modeled':'Conceptual placeholder'}</span>${c.desc}`:'<span class="tag">Nothing selected</span>Tap a part in the viewer or pick one from the list.';hl()}
+// modes
+let tDist=140,dist=140,th=0,ph=.5,tg=new T.Vector3(),spin=false;
+function setMode(m,fromSlider){mode=m;document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+if(!fromSlider){tgt=m==='exploded'?1:0;$('ex').value=tgt*100;tDist=140+110*tgt}
+showInt=m!=='assembled';$('ci').checked=showInt}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+$('ex').oninput=e=>{tgt=e.target.value/100;tDist=140+110*tgt;if(tgt>0&&mode!=='exploded')setMode('exploded',true)};
+$('ci').onchange=e=>{if(mode!=='exploded')setMode(e.target.checked?'internal':'assembled',true);showInt=e.target.checked};
+$('cs').onchange=e=>spin=e.target.checked;
+$('re').onclick=()=>{setMode('assembled');select(null);th=0;ph=.5;tg.set(0,0,0)};
+// orbit
+const P=new Map();let moved=0,pd=0,drag=false;const pinch=()=>{const a=[...P.values()];return Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])||1};
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size===1)moved=0;drag=true;if(P.size===2)pd=pinch()});
+cv.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];P.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+if(P.size===2){const d=pinch();tDist=Math.min(400,Math.max(50,tDist*pd/d));pd=d;return}
+if(e.buttons&2||e.shiftKey){const s=dist*.0015,r=new T.Vector3().setFromMatrixColumn(cam.matrix,0),u=new T.Vector3().setFromMatrixColumn(cam.matrix,1);tg.addScaledVector(r,-dx*s).addScaledVector(u,dy*s)}
+else{th-=dx*.006;ph=Math.max(-1.5,Math.min(1.5,ph+dy*.006))}});
+const up=e=>{const was=P.has(e.pointerId);P.delete(e.pointerId);drag=P.size>0;if(was&&e.type==='pointerup'&&P.size===0&&moved<6)pick(e)};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();tDist=Math.min(400,Math.max(50,tDist*Math.exp(e.deltaY*.001)))},{passive:false});
+const ray=new T.Raycaster();
+function pick(e){const r=cv.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),cam);
+const h=ray.intersectObjects(comps.filter(k=>k.g.visible).map(k=>k.g),true);let o=h.length&&h[0].object;while(o&&!o.userData.key)o=o.parent;select(o?o.userData.key:null)}
+function resize(){const w=vw.clientWidth,h=vw.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(vw);
+const ss=x=>x*x*(3-2*x);
+function loop(){requestAnimationFrame(loop);
+cur+=(tgt-cur)*.12;const ex=ss(Math.min(1,Math.max(0,cur)));
+comps.forEach(k=>{k.g.position.y=k.off*ex;k.g.visible=k.int?showInt:true});
+floor.position.y=-4.4-80*ex;
+const op=showInt?.14+.86*Math.min(cur*5,1):1;silver.opacity=op;silver.depthWrite=op>.99;
+if(spin&&!drag)th+=.008;
+dist+=(tDist-dist)*.08;
+cam.position.set(tg.x+dist*Math.cos(ph)*Math.sin(th),tg.y+dist*Math.sin(ph),tg.z+dist*Math.cos(ph)*Math.cos(th));cam.lookAt(tg);cam.updateMatrix();
+R.render(scene,cam)}
+setMode('assembled');updLED();resize();loop();
+</script></body></html>
